@@ -10,7 +10,9 @@ from app.schemas.organization import (
     OrganizationCreate,
     OrganizationUpdate,
     OrganizationResponse,
-    OrganizationListResponse
+    OrganizationListResponse,
+    CameraStatus,
+    CameraStatusListResponse,
 )
 from app.core.logging import app_logger as logger
 from app.core.exceptions import DuplicateException, NotFoundException
@@ -131,6 +133,70 @@ class OrganizationService:
             total=len(organizations)
         )
 
+    def get_camera_status(self, org_id: int) -> CameraStatusListResponse:
+        """Get online/offline status for every camera in an organization."""
+        from sqlalchemy import func
+        from app.models.anpr_detection import AnprDetection
+        from datetime import datetime, timezone, timedelta
+
+        org = self.repo.get_by_id(org_id)
+        if org is None:
+            raise NotFoundException("Organization", org_id)
+
+        # Query last detection time per camera for this org
+        rows = (
+            self.db.query(
+                AnprDetection.camera_id,
+                func.max(AnprDetection.camera_name).label("camera_name"),
+                func.max(AnprDetection.created_at).label("last_active_at"),
+            )
+            .filter(
+                AnprDetection.organization_id == org_id,
+                AnprDetection.is_deleted == False,
+            )
+            .group_by(AnprDetection.camera_id)
+            .all()
+        )
+
+        threshold = timedelta(hours=24)
+        cameras = []
+        online_count = 0
+
+        for row in rows:
+            last_active = row.last_active_at
+            if last_active:
+                if last_active.tzinfo is not None:
+                    now = datetime.now(timezone.utc)
+                else:
+                    now = datetime.utcnow()
+                is_online = (now - last_active) <= threshold
+            else:
+                is_online = False
+
+            if is_online:
+                online_count += 1
+
+            cameras.append(
+                CameraStatus(
+                    camera_id=row.camera_id,
+                    camera_name=row.camera_name,
+                    is_online=is_online,
+                    last_active_at=last_active,
+                )
+            )
+
+        # Sort: offline first, then online; within each group alphabetically
+        cameras.sort(key=lambda c: (c.is_online, c.camera_id))
+
+        return CameraStatusListResponse(
+            organization_id=org_id,
+            organization_name=org.name,
+            cameras=cameras,
+            total_cameras=len(cameras),
+            online_count=online_count,
+            offline_count=len(cameras) - online_count,
+        )
+
     def _to_response(
         self,
         org,
@@ -138,6 +204,22 @@ class OrganizationService:
         detection_count: int = 0
     ) -> OrganizationResponse:
         """Convert organization model to response."""
+        from sqlalchemy import func
+        from app.models.anpr_detection import AnprDetection
+        from datetime import datetime, timezone, timedelta
+
+        last_active = self.db.query(func.max(AnprDetection.created_at)).filter(
+            AnprDetection.organization_id == org.id
+        ).scalar()
+
+        is_online = False
+        if last_active:
+            if last_active.tzinfo is not None:
+                now = datetime.now(timezone.utc)
+            else:
+                now = datetime.utcnow()
+            is_online = now - last_active <= timedelta(hours=24)
+
         return OrganizationResponse(
             id=org.id,
             name=org.name,
@@ -152,6 +234,8 @@ class OrganizationService:
             is_super_admin=org.is_super_admin,
             camera_count=camera_count,
             detection_count=detection_count,
+            is_online=is_online,
+            last_active_at=last_active,
             created_at=org.created_at,
             updated_at=org.updated_at
         )

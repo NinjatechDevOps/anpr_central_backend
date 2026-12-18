@@ -27,6 +27,8 @@ class OrganizationStatsResponse(BaseModel):
     detection_count: int
     created_at: datetime
     updated_at: datetime
+    is_online: bool
+    last_active_at: Optional[datetime] = None
 
 
 class AllOrganizationsResponse(BaseModel):
@@ -68,6 +70,16 @@ async def get_all_organizations(
     org_stats_list = []
     for org in organizations:
         stats = org_repo.get_with_stats(org.id)
+        last_active = stats.get("last_active")
+        is_online = False
+        if last_active:
+            from datetime import timezone
+            if last_active.tzinfo is not None:
+                now = datetime.now(timezone.utc)
+            else:
+                now = datetime.utcnow()
+            is_online = now - last_active <= timedelta(hours=24)
+
         org_stats_list.append(
             OrganizationStatsResponse(
                 id=org.id,
@@ -78,7 +90,9 @@ async def get_all_organizations(
                 camera_count=stats["camera_count"],
                 detection_count=stats["detection_count"],
                 created_at=org.created_at,
-                updated_at=org.updated_at
+                updated_at=org.updated_at,
+                is_online=is_online,
+                last_active_at=last_active
             )
         )
 
@@ -119,6 +133,15 @@ async def get_organization_stats(
         )
 
     stats = org_repo.get_with_stats(org_id)
+    last_active = stats.get("last_active")
+    is_online = False
+    if last_active:
+        from datetime import timezone
+        if last_active.tzinfo is not None:
+            now = datetime.now(timezone.utc)
+        else:
+            now = datetime.utcnow()
+        is_online = now - last_active <= timedelta(hours=24)
 
     return OrganizationStatsResponse(
         id=org.id,
@@ -129,7 +152,9 @@ async def get_organization_stats(
         camera_count=stats["camera_count"],
         detection_count=stats["detection_count"],
         created_at=org.created_at,
-        updated_at=org.updated_at
+        updated_at=org.updated_at,
+        is_online=is_online,
+        last_active_at=last_active
     )
 
 

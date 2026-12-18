@@ -16,7 +16,7 @@ NumberplateService = Union[LLMService, PlateRecognizerService]
 
 
 def get_numberplate_service() -> Optional[NumberplateService]:
-    """
+    """ 
     Get the configured numberplate recognition service.
 
     Returns:

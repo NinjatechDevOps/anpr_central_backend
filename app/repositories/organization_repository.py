@@ -59,10 +59,16 @@ class OrganizationRepository(BaseRepository[Organization]):
             AnprDetection.camera_id.isnot(None)
         ).scalar()
 
+        # Get last detection time
+        last_active = self.db.query(func.max(AnprDetection.created_at)).filter(
+            AnprDetection.organization_id == org_id
+        ).scalar()
+
         return {
             "organization": org,
             "camera_count": camera_count or 0,
-            "detection_count": detection_count or 0
+            "detection_count": detection_count or 0,
+            "last_active": last_active
         }
 
     def activate(self, org_id: int) -> Optional[Organization]:

@@ -10,7 +10,8 @@ from app.schemas.organization import (
     OrganizationCreate,
     OrganizationUpdate,
     OrganizationResponse,
-    OrganizationListResponse
+    OrganizationListResponse,
+    CameraStatusListResponse,
 )
 from app.core.exceptions import AppException
 
@@ -133,5 +134,23 @@ def regenerate_token(
     service = OrganizationService(db)
     try:
         return service.regenerate_token(org_id)
+    except AppException as e:
+        raise HTTPException(status_code=e.status_code, detail=e.detail)
+
+
+@router.get(
+    "/{org_id}/camera-status",
+    response_model=CameraStatusListResponse,
+    summary="Get camera online/offline status for an organization"
+)
+def get_camera_status(
+    org_id: int,
+    db: Session = Depends(get_db)
+):
+    """Returns online/offline status for each camera in the organization,
+    based on whether a detection was received within the last 24 hours."""
+    service = OrganizationService(db)
+    try:
+        return service.get_camera_status(org_id)
     except AppException as e:
         raise HTTPException(status_code=e.status_code, detail=e.detail)

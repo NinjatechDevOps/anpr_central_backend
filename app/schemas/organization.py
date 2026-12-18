@@ -1,8 +1,9 @@
 """
 Organization schemas for request/response validation.
 """
-from typing import Optional, List
+from typing import Optional, List, Dict, Any
 from pydantic import Field, EmailStr
+from datetime import datetime
 
 from app.schemas.base import BaseSchema, ResponseSchema
 
@@ -45,6 +46,8 @@ class OrganizationResponse(ResponseSchema, OrganizationBase):
     is_super_admin: bool = Field(default=False, description="Super admin status")
     camera_count: Optional[int] = Field(default=0, description="Number of cameras")
     detection_count: Optional[int] = Field(default=0, description="Total detections")
+    is_online: bool = Field(default=False, description="Whether organization is online")
+    last_active_at: Optional[datetime] = Field(default=None, description="Timestamp of last activity")
 
 
 class OrganizationListResponse(BaseSchema):
@@ -52,3 +55,23 @@ class OrganizationListResponse(BaseSchema):
 
     organizations: List[OrganizationResponse]
     total: int
+
+
+class CameraStatus(BaseSchema):
+    """Schema for individual camera online/offline status."""
+
+    camera_id: str
+    camera_name: Optional[str] = None
+    is_online: bool
+    last_active_at: Optional[datetime] = Field(default=None, description="Timestamp of last detection from this camera")
+
+
+class CameraStatusListResponse(BaseSchema):
+    """Schema for camera status list response."""
+
+    organization_id: int
+    organization_name: str
+    cameras: List[CameraStatus]
+    total_cameras: int
+    online_count: int
+    offline_count: int
